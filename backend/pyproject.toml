@@ -1,0 +1,61 @@
+[project]
+name = "tkb-backend"
+version = "0.1.0"
+description = "Backend hệ thống quản lý thời khóa biểu – Trường TH&THCS Điềm He"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.30",
+    "sqlalchemy>=2.0.30",
+    "alembic>=1.13",
+    "psycopg[binary]>=3.2",
+    "pydantic>=2.7",
+    "pydantic-settings>=2.3",
+    # Windows không có sẵn CSDL múi giờ; cần cho ZoneInfo("Asia/Ho_Chi_Minh")
+    "tzdata>=2024.1",
+    "bcrypt>=5.1.0",
+    "openpyxl>=3.1.5",
+    "python-multipart>=0.0.34",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+    "httpx>=0.27",
+    "ruff>=0.6",
+]
+
+[tool.uv]
+# Đây là ứng dụng, không đóng gói thành thư viện
+package = false
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = [
+    "E",   # pycodestyle
+    "F",   # pyflakes
+    "W",   # cảnh báo định dạng
+    "I",   # sắp xếp import
+    "UP",  # cú pháp Python mới
+    "B",   # lỗi hay gặp
+    "SIM", # đơn giản hóa
+    "N",   # đặt tên
+]
+ignore = [
+    "B008", # FastAPI dùng Depends() làm giá trị mặc định
+]
+
+[tool.ruff.lint.per-file-ignores]
+# Migration do Alembic sinh, có chuỗi SQL dài trong CHECK
+"alembic/versions/*" = ["E501"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["app"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-ra"

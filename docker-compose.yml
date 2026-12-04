@@ -1,0 +1,30 @@
+# Môi trường phát triển: chỉ chạy PostgreSQL trong Docker.
+# Backend và frontend chạy trực tiếp trên máy (xem scripts/dev.ps1).
+# Biến lấy từ file .env ở cùng thư mục.
+name: tkb
+
+services:
+  db:
+    image: postgres:16
+    container_name: tkb-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?Thiếu POSTGRES_USER trong .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Thiếu POSTGRES_PASSWORD trong .env}
+      POSTGRES_DB: ${POSTGRES_DB:?Thiếu POSTGRES_DB trong .env}
+      TZ: Asia/Ho_Chi_Minh
+      PGTZ: Asia/Ho_Chi_Minh
+    ports:
+      # Chỉ mở cho máy này, không mở ra mạng LAN
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - tkb_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 3s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  tkb_pgdata:
+    name: tkb_pgdata

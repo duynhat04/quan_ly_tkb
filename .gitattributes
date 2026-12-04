@@ -1,0 +1,13 @@
+* text=auto
+
+# Script PowerShell giữ CRLF để chạy tốt trên Windows PowerShell 5.1
+*.ps1 text eol=crlf
+
+# Script chạy trong container Linux phải là LF
+*.sh text eol=lf
+*.sql text eol=lf
+
+# File nhị phân
+*.png binary
+*.ico binary
+*.docx binary

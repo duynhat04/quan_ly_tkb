@@ -1,0 +1,30 @@
+# --- Bí mật: KHÔNG đưa lên git ---
+.env
+.env.*
+!.env.example
+
+# --- Python ---
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# --- Node / frontend ---
+node_modules/
+dist/
+dev-dist/
+*.tsbuildinfo
+.vite/
+
+# --- Môi trường phát triển ---
+.dev/
+*.log
+
+# --- Hệ điều hành / trình soạn thảo ---
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
