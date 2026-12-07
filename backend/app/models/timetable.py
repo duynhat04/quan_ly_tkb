@@ -14,10 +14,12 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Index,
+    Integer,
     SmallInteger,
     String,
     Text,
     UniqueConstraint,
+    false,
     func,
     text,
 )
@@ -57,6 +59,20 @@ class BaseTimetable(TimestampMixin, Base):
     approved_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     expired_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # TH và THCS xếp cùng một lần thì thuộc một nhóm (duyệt cùng nhau); số nhóm = id TKB đầu tiên
+    group_id: Mapped[int | None] = mapped_column(Integer, index=True)
+    source_run_id: Mapped[int | None] = mapped_column(
+        ForeignKey("solver_runs.id", ondelete="SET NULL")
+    )
+    # Bộ điều kiện dùng để chấm bản nháp (đỏ/vàng) và chặn trình/ban hành khi còn vi phạm bắt buộc
+    constraint_set_id: Mapped[int | None] = mapped_column(
+        ForeignKey("constraint_sets.id", ondelete="SET NULL")
+    )
+    # Quy trình duyệt: PHT mời Tổ trưởng góp ý, trình HT; HT trả lại kèm lý do hoặc ban hành
+    review_requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    submitted_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    return_reason: Mapped[str | None] = mapped_column(Text)
 
     entries: Mapped[list["BaseTimetableEntry"]] = relationship(
         back_populates="timetable", cascade="all, delete-orphan"
@@ -93,6 +109,8 @@ class BaseTimetableEntry(Base):
     room_id: Mapped[int | None] = mapped_column(
         ForeignKey("rooms.id", ondelete="RESTRICT"), index=True
     )
+    # Ô đã khóa: xếp lại một phần thì giữ nguyên
+    is_locked: Mapped[bool] = mapped_column(default=False, server_default=false())
 
     timetable: Mapped[BaseTimetable] = relationship(back_populates="entries")
     school_class: Mapped[SchoolClass] = relationship()

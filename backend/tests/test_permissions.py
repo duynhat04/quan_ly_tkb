@@ -19,6 +19,30 @@ OPEN_FOR_EVERYONE = {
     ("POST", "/api/auth/logout"),
     ("POST", "/api/auth/change-password"),
 }
+# API ghi mà GV được gọi cho chính mình; quyền chi tiết (chỉ lịch bận của bản thân, Tổ trưởng
+# chỉ đề xuất cho tổ mình...) có test riêng trong test_availability.py và test_constraints.py
+TEACHER_SELF_SERVICE = {
+    ("POST", "/api/school-years/{school_year_id}/availability"),
+    ("POST", "/api/school-years/{school_year_id}/availability/describe"),
+    ("PUT", "/api/availability/{item_id}"),
+    ("DELETE", "/api/availability/{item_id}"),
+    # Tổ trưởng (GV trong fixture là tổ trưởng) xem bộ điều kiện và đề xuất điều kiện
+    ("POST", "/api/school-years/{school_year_id}/constraints/describe"),
+    ("POST", "/api/constraint-sets/{set_id}/constraints"),
+    ("PUT", "/api/constraints/{constraint_id}"),
+    ("DELETE", "/api/constraints/{constraint_id}"),
+    # Tổ trưởng góp ý trên bản nháp được mời góp ý (test_timetable_workflow.py)
+    ("POST", "/api/timetable-groups/{group_id}/comments"),
+    # Mỗi người đánh dấu đã đọc thông báo của chính mình
+    ("POST", "/api/notifications/read"),
+    # GV đề nghị đổi giờ cho chính mình (chỉ tiết của mình: test_swap_requests.py)
+    ("POST", "/api/school-years/{school_year_id}/swap-requests"),
+    ("POST", "/api/swap-requests/{request_id}/ops"),
+    ("POST", "/api/swap-requests/{request_id}/undo"),
+    ("PUT", "/api/swap-requests/{request_id}"),
+    ("POST", "/api/swap-requests/{request_id}/submit"),
+    ("DELETE", "/api/swap-requests/{request_id}"),
+}
 # API chỉ đọc nhưng dành riêng cho quản lý
 MANAGER_ONLY_READS = {
     "/api/users",
@@ -26,6 +50,21 @@ MANAGER_ONLY_READS = {
     "/api/audit-logs",
     "/api/audit-logs/facets",
     "/api/class-links",
+    # Bộ xếp TKB, phương án và bản nháp (chỉ PHT/quản trị)
+    "/api/solver/defaults",
+    "/api/school-years/{school_year_id}/solver-runs",
+    "/api/solver-runs/{run_id}",
+    "/api/solver-runs/{run_id}/variants/{number}",
+    "/api/school-years/{school_year_id}/timetable-groups",
+    "/api/timetable-groups/{group_id}",
+    # TKB tuần (bản nháp), cấu hình xuất vnEdu, dữ liệu in cả trường
+    "/api/school-years/{school_year_id}/weekly",
+    "/api/school-years/{school_year_id}/weekly/list",
+    "/api/export-profiles",
+    "/api/export-profiles/meta",
+    "/api/school-years/{school_year_id}/export-profiles/{profile_id}/config.xlsx",
+    "/api/school-years/{school_year_id}/export/vnedu.xlsx",
+    "/api/school-years/{school_year_id}/print-data",
 }
 
 
@@ -50,10 +89,17 @@ WRITE_ROUTES = [
     if m in UNSAFE and (m, p) not in OPEN_FOR_EVERYONE and not p.startswith("/api/public/")
 ]
 MANAGER_READ_ROUTES = [(m, p) for m, p in _routes() if m == "GET" and p in MANAGER_ONLY_READS]
+TEACHER_DENIED_ROUTES = [r for r in WRITE_ROUTES if r not in TEACHER_SELF_SERVICE]
 
 
 def test_co_api_de_kiem_tra() -> None:
     assert len(WRITE_ROUTES) > 5
+
+
+def test_danh_sach_ngoai_le_khop_api_that() -> None:
+    """Gõ sai đường dẫn trong danh sách ngoại lệ thì API thật không được kiểm tra: báo lỗi."""
+    assert set(WRITE_ROUTES) >= TEACHER_SELF_SERVICE
+    assert {p for _, p in MANAGER_READ_ROUTES} == MANAGER_ONLY_READS
 
 
 @pytest.fixture
@@ -65,7 +111,7 @@ def teacher_client(client: TestClient, db: Session) -> TestClient:
     return sign_in(client, db, user)
 
 
-@pytest.mark.parametrize(("method", "path"), WRITE_ROUTES)
+@pytest.mark.parametrize(("method", "path"), TEACHER_DENIED_ROUTES)
 def test_giao_vien_bi_tu_choi_moi_api_ghi(
     teacher_client: TestClient, method: str, path: str
 ) -> None:

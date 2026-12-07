@@ -21,6 +21,22 @@ const ImportPage = lazy(() => import('./pages/ImportPage.tsx'));
 const AccountsPage = lazy(() => import('./pages/admin/AccountsPage.tsx'));
 const ClassLinksPage = lazy(() => import('./pages/admin/ClassLinksPage.tsx'));
 const AuditLogPage = lazy(() => import('./pages/admin/AuditLogPage.tsx'));
+const MyAvailabilityPage = lazy(() => import('./pages/availability/MyAvailabilityPage.tsx'));
+const AvailabilityReviewPage = lazy(
+  () => import('./pages/availability/AvailabilityReviewPage.tsx'),
+);
+const EventsPage = lazy(() => import('./pages/EventsPage.tsx'));
+const ConstraintSetsPage = lazy(() => import('./pages/constraints/ConstraintSetsPage.tsx'));
+const ConstraintSetPage = lazy(() => import('./pages/constraints/ConstraintSetPage.tsx'));
+const SolverPage = lazy(() => import('./pages/solver/SolverPage.tsx'));
+const SolverRunPage = lazy(() => import('./pages/solver/SolverRunPage.tsx'));
+const TimetableEditorPage = lazy(() => import('./pages/workflow/TimetableEditorPage.tsx'));
+const ReviewListPage = lazy(() => import('./pages/workflow/ReviewListPage.tsx'));
+const WeeklyPage = lazy(() => import('./pages/weekly/WeeklyPage.tsx'));
+const SwapListPage = lazy(() => import('./pages/swap/SwapListPage.tsx'));
+const SwapRequestPage = lazy(() => import('./pages/swap/SwapRequestPage.tsx'));
+const PrintPage = lazy(() => import('./pages/print/PrintPage.tsx'));
+const ExportPage = lazy(() => import('./pages/export/ExportPage.tsx'));
 
 /** Ẩn trang khi thiếu quyền (backend vẫn tự chặn API, đây chỉ để giao diện gọn). */
 function RequirePerm({ any, children }: { any: string[]; children: ReactNode }) {
@@ -64,6 +80,104 @@ export default function App() {
           <Route path="/tong-quan" element={<DashboardPage />} />
           <Route path="/tkb/cua-toi" element={<MyTimetablePage />} />
           <Route path="/tkb" element={<LookupPage />} />
+          <Route path="/lich-ban" element={<MyAvailabilityPage />} />
+          <Route
+            path="/lich-ban/duyet"
+            element={
+              <RequirePerm any={['availability.review', 'constraints.view']}>
+                <AvailabilityReviewPage />
+              </RequirePerm>
+            }
+          />
+          <Route path="/su-kien" element={<EventsPage />} />
+          <Route
+            path="/dieu-kien"
+            element={
+              <RequirePerm any={['constraints.view']}>
+                <ConstraintSetsPage />
+              </RequirePerm>
+            }
+          />
+          <Route
+            path="/dieu-kien/:setId"
+            element={
+              <RequirePerm any={['constraints.view']}>
+                <ConstraintSetPage />
+              </RequirePerm>
+            }
+          />
+          <Route
+            path="/xep-tkb"
+            element={
+              <RequirePerm any={['timetable.solve']}>
+                <SolverPage />
+              </RequirePerm>
+            }
+          />
+          <Route
+            path="/xep-tkb/:runId"
+            element={
+              <RequirePerm any={['timetable.solve']}>
+                <SolverRunPage />
+              </RequirePerm>
+            }
+          />
+          <Route
+            path="/ban-nhap/:groupId"
+            element={
+              <RequirePerm any={['timetable.solve', 'timetable.review', 'timetable.approve']}>
+                <TimetableEditorPage />
+              </RequirePerm>
+            }
+          />
+          <Route
+            path="/duyet-tkb"
+            element={
+              <RequirePerm any={['timetable.solve', 'timetable.review', 'timetable.approve']}>
+                <ReviewListPage />
+              </RequirePerm>
+            }
+          />
+          <Route
+            path="/tkb-tuan"
+            element={
+              <RequirePerm any={['weekly.view', 'weekly.manage']}>
+                <WeeklyPage />
+              </RequirePerm>
+            }
+          />
+          <Route
+            path="/doi-gio"
+            element={
+              <RequirePerm any={['swap.request', 'weekly.view', 'weekly.manage']}>
+                <SwapListPage />
+              </RequirePerm>
+            }
+          />
+          <Route
+            path="/doi-gio/:id"
+            element={
+              <RequirePerm any={['swap.request', 'weekly.view', 'weekly.manage']}>
+                <SwapRequestPage />
+              </RequirePerm>
+            }
+          />
+          <Route
+            path="/in-tkb"
+            element={
+              <RequirePerm any={['weekly.view', 'weekly.manage', 'export.manage']}>
+                <PrintPage />
+              </RequirePerm>
+            }
+          />
+          <Route
+            path="/xuat-vnedu"
+            element={
+              <RequirePerm any={['export.manage']}>
+                <ExportPage />
+              </RequirePerm>
+            }
+          />
           <Route
             path="/danh-muc"
             element={

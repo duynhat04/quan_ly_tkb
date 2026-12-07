@@ -23,6 +23,7 @@ export default function SchoolYearsPage() {
   const years = useSchoolYears();
   const queryClient = useQueryClient();
   const [creating, setCreating] = useState(false);
+  const [editing, setEditing] = useState<SchoolYear | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const refresh = () => {
@@ -59,6 +60,7 @@ export default function SchoolYearsPage() {
                 <th className="px-3 py-2">Tên</th>
                 <th className="px-3 py-2">Bắt đầu</th>
                 <th className="px-3 py-2">Kết thúc</th>
+                <th className="px-3 py-2">Bắt đầu HK II</th>
                 <th className="px-3 py-2" />
               </tr>
             </thead>
@@ -69,7 +71,19 @@ export default function SchoolYearsPage() {
                   <td className="px-3 py-2">{y.name}</td>
                   <td className="px-3 py-2">{formatDate(y.start_date)}</td>
                   <td className="px-3 py-2">{formatDate(y.end_date)}</td>
-                  <td className="px-3 py-2 text-right">
+                  <td className="px-3 py-2">
+                    {y.semester2_start ? (
+                      formatDate(y.semester2_start)
+                    ) : (
+                      <span className="text-slate-400">Chưa khai báo</span>
+                    )}
+                  </td>
+                  <td className="px-3 py-2 text-right whitespace-nowrap">
+                    {canManage && (
+                      <Button size="sm" variant="ghost" onClick={() => setEditing(y)}>
+                        Sửa
+                      </Button>
+                    )}
                     {y.is_current ? (
                       <Badge tone="green">Hiện hành</Badge>
                     ) : (
@@ -95,6 +109,16 @@ export default function SchoolYearsPage() {
             </tbody>
           </table>
         </Card>
+      )}
+      {editing && (
+        <EditYear
+          year={editing}
+          onClose={() => setEditing(null)}
+          onSaved={() => {
+            setEditing(null);
+            refresh();
+          }}
+        />
       )}
       {creating && (
         <CreateYear
@@ -125,6 +149,7 @@ function CreateYear({
   const [name, setName] = useState(`${startYear}–${startYear + 1}`);
   const [start, setStart] = useState(`05/09/${startYear}`);
   const [end, setEnd] = useState(`31/05/${startYear + 1}`);
+  const [semester2, setSemester2] = useState('');
   const [current, setCurrent] = useState(!hasCurrent);
   const [localError, setLocalError] = useState<string | null>(null);
 
@@ -139,12 +164,16 @@ function CreateYear({
     const endDate = parseDateInput(end);
     if (!startDate || !endDate) return setLocalError('Ngày phải có dạng dd/mm/yyyy.');
     if (endDate <= startDate) return setLocalError('Ngày kết thúc phải sau ngày bắt đầu.');
+    const semester2Date = semester2.trim() ? parseDateInput(semester2) : null;
+    if (semester2.trim() && !semester2Date)
+      return setLocalError('Ngày HK II phải có dạng dd/mm/yyyy.');
     setLocalError(null);
     create.mutate({
       code: code.trim(),
       name: name.trim(),
       start_date: startDate,
       end_date: endDate,
+      semester2_start: semester2Date,
       is_current: current,
     });
   };
@@ -190,6 +219,14 @@ function CreateYear({
               required
             />
           </Field>
+          <Field label="Ngày bắt đầu học kỳ II" hint="dd/mm/yyyy – để chọn hiệu lực theo học kỳ">
+            <input
+              className={inputClass}
+              value={semester2}
+              onChange={(e) => setSemester2(e.target.value)}
+              inputMode="numeric"
+            />
+          </Field>
         </div>
         <label className="flex items-center gap-2 text-sm">
           <input
@@ -206,6 +243,95 @@ function CreateYear({
           </Button>
           <Button type="submit" disabled={create.isPending}>
             {create.isPending ? 'Đang lưu…' : 'Lưu'}
+          </Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+function EditYear({
+  year,
+  onClose,
+  onSaved,
+}: {
+  year: SchoolYear;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [name, setName] = useState(year.name);
+  const [start, setStart] = useState(formatDate(year.start_date));
+  const [end, setEnd] = useState(formatDate(year.end_date));
+  const [semester2, setSemester2] = useState(formatDate(year.semester2_start));
+  const [localError, setLocalError] = useState<string | null>(null);
+  const save = useMutation({
+    mutationFn: (body: Record<string, unknown>) => api.patch(`/api/school-years/${year.id}`, body),
+    onSuccess: onSaved,
+  });
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    const startDate = parseDateInput(start);
+    const endDate = parseDateInput(end);
+    const semester2Date = semester2.trim() ? parseDateInput(semester2) : null;
+    if (!startDate || !endDate || (semester2.trim() && !semester2Date)) {
+      return setLocalError('Ngày phải có dạng dd/mm/yyyy.');
+    }
+    setLocalError(null);
+    save.mutate({
+      name: name.trim(),
+      start_date: startDate,
+      end_date: endDate,
+      semester2_start: semester2Date,
+    });
+  };
+  return (
+    <Modal open title={`Sửa ${year.name}`} onClose={onClose}>
+      <form onSubmit={submit} className="space-y-3">
+        {(localError || save.isError) && (
+          <Alert tone="error">{localError ?? errorMessage(save.error)}</Alert>
+        )}
+        <Field label="Tên hiển thị *">
+          <input
+            className={inputClass}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            required
+          />
+        </Field>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <Field label="Ngày bắt đầu *" hint="dd/mm/yyyy">
+            <input
+              className={inputClass}
+              value={start}
+              onChange={(e) => setStart(e.target.value)}
+              inputMode="numeric"
+              required
+            />
+          </Field>
+          <Field label="Ngày kết thúc *" hint="dd/mm/yyyy">
+            <input
+              className={inputClass}
+              value={end}
+              onChange={(e) => setEnd(e.target.value)}
+              inputMode="numeric"
+              required
+            />
+          </Field>
+          <Field label="Bắt đầu HK II" hint="Trống = chưa khai báo">
+            <input
+              className={inputClass}
+              value={semester2}
+              onChange={(e) => setSemester2(e.target.value)}
+              inputMode="numeric"
+            />
+          </Field>
+        </div>
+        <div className="flex justify-end gap-2 pt-2">
+          <Button variant="secondary" onClick={onClose}>
+            Hủy
+          </Button>
+          <Button type="submit" disabled={save.isPending}>
+            {save.isPending ? 'Đang lưu…' : 'Lưu'}
           </Button>
         </div>
       </form>

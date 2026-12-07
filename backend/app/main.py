@@ -14,13 +14,21 @@ from app import __version__
 from app.api import (
     audit_logs,
     auth,
+    availability,
     catalog,
     class_links,
+    constraints,
+    export,
     imports,
+    notifications,
     public,
     school_years,
+    solver,
+    swap_requests,
     timetable,
+    timetable_workflow,
     users,
+    weekly,
 )
 from app.api.health import router as health_router
 from app.core.config import get_settings
@@ -43,6 +51,14 @@ def build_api_router() -> APIRouter:
     api.include_router(imports.router)
     api.include_router(timetable.router)
     api.include_router(class_links.router)
+    api.include_router(availability.router)
+    api.include_router(constraints.router)
+    api.include_router(solver.router)
+    api.include_router(timetable_workflow.router)
+    api.include_router(notifications.router)
+    api.include_router(weekly.router)
+    api.include_router(swap_requests.router)
+    api.include_router(export.router)
     api.include_router(audit_logs.router)
     api.include_router(public.router)
     return api

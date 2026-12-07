@@ -6,6 +6,7 @@ import { ME_KEY, PERM, can, isManager, roleText, useMe } from '../api/auth.ts';
 import { api, errorMessage } from '../api/client.ts';
 import type { Me } from '../api/types.ts';
 import { cx } from '../lib/cx.ts';
+import { NotificationBell } from './NotificationBell.tsx';
 import { Alert, Button, Spinner } from './ui.tsx';
 
 interface NavItem {
@@ -19,6 +20,23 @@ function navItems(me: Me): NavItem[] {
   if (isManager(me)) items.push({ to: '/tong-quan', label: 'Trang chủ' });
   if (me.teacher) items.push({ to: '/tkb/cua-toi', label: 'TKB của tôi' });
   items.push({ to: '/tkb', label: 'Tra cứu TKB', end: true });
+  if (me.teacher) items.push({ to: '/lich-ban', label: 'Lịch bận của tôi', end: true });
+  if (can(me, PERM.availabilityReview) || can(me, PERM.constraintsView)) {
+    items.push({ to: '/lich-ban/duyet', label: 'Lịch bận GV' });
+  }
+  if (can(me, PERM.eventsManage)) items.push({ to: '/su-kien', label: 'Sự kiện' });
+  if (can(me, PERM.constraintsView)) items.push({ to: '/dieu-kien', label: 'Điều kiện xếp' });
+  if (can(me, PERM.timetableSolve)) items.push({ to: '/xep-tkb', label: 'Xếp TKB' });
+  if (can(me, PERM.timetableReview) || can(me, PERM.timetableApprove)) {
+    items.push({ to: '/duyet-tkb', label: 'Duyệt TKB' });
+  }
+  const weekly = can(me, PERM.weeklyView) || can(me, PERM.weeklyManage);
+  if (weekly) items.push({ to: '/tkb-tuan', label: 'TKB tuần' });
+  if (weekly || (me.teacher && can(me, PERM.swapRequest))) {
+    items.push({ to: '/doi-gio', label: 'Đổi giờ' });
+  }
+  if (weekly || can(me, PERM.exportManage)) items.push({ to: '/in-tkb', label: 'In TKB' });
+  if (can(me, PERM.exportManage)) items.push({ to: '/xuat-vnedu', label: 'Xuất vnEdu' });
   if (can(me, PERM.catalogWrite) || can(me, PERM.contactView) || can(me, PERM.usersManage)) {
     items.push({ to: '/danh-muc', label: 'Danh mục' });
   }
@@ -96,6 +114,7 @@ function Shell({ me }: { me: Me }) {
             ))}
           </nav>
           <div className="ml-auto flex items-center gap-2 lg:ml-0">
+            {!me.must_change_password && <NotificationBell />}
             <div className="hidden text-right sm:block">
               <p className="text-sm leading-tight font-medium">{me.full_name}</p>
               <p className="text-[11px] leading-tight text-blue-100">{roleText(me)}</p>

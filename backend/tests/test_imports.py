@@ -10,7 +10,13 @@ from sqlalchemy.orm import Session
 
 from app.core.config import ROOT_DIR
 from app.devtools.generate_samples import build_sample_data, with_three_errors
-from app.models.catalog import ClassPublicLink, SchoolClass, Teacher, TeachingAssignment
+from app.models.catalog import (
+    ClassPublicLink,
+    SchoolClass,
+    Subject,
+    Teacher,
+    TeachingAssignment,
+)
 from app.models.school_year import SchoolYear
 from app.services.catalog_import import CATALOG_SHEETS
 from app.services.import_templates import build_template
@@ -72,7 +78,7 @@ def test_file_mau_khong_loi_va_ghi_du_du_lieu(
     assert counts["Lớp"]["created"] == 23
     assert count(db, Teacher) == 40
     assert count(db, SchoolClass) == 23
-    assert count(db, TeachingAssignment) == 309
+    assert count(db, TeachingAssignment) == 325
     # Mỗi lớp có sẵn link công khai
     assert count(db, ClassPublicLink) == 23
     # Có GV dạy cả hai cấp
@@ -184,3 +190,36 @@ def test_ban_xem_truoc_cua_nguoi_khac(
     other = sign_in(make_client(), db, make_user(db, "pht", [("vice_principal", None)]))
 
     assert other.post(f"/api/imports/{batch_id}/commit").status_code == 403
+
+
+def test_nhap_phan_cong_day_chung_va_thay_dung_dong_trong_file(
+    admin_client: TestClient, db: Session, year: SchoolYear, sample_sheets
+) -> None:
+    first = preview(admin_client, year, workbook_bytes(sample_sheets)).json()
+    admin_client.post(f"/api/imports/{first['batch_id']}/commit")
+    # Dữ liệu mẫu có KHTN lớp 6A do hai GV dạy chung, tổng đúng kế hoạch (4 tiết)
+    khtn_6a = [r for r in sample_sheets["Phân công"] if r[1] == "6A" and r[2] == "KHTN"]
+    assert len(khtn_6a) == 2
+    assert sum(r[3] for r in khtn_6a) == 4
+
+    # File mới: KHTN 6A chỉ còn một GV dạy cả 4 tiết, nhưng ghi nhầm 3 tiết -> cảnh báo
+    main_teacher = khtn_6a[0][0]
+    rows = [[main_teacher, "6A", "KHTN", 3, None]]
+    body = preview(admin_client, year, workbook_bytes({"Phân công": rows})).json()
+    assert body["can_commit"] is True
+    assert any("kế hoạch" in w["message"] for w in body["warnings"])
+
+    rows = [[main_teacher, "6A", "KHTN", 4, None]]
+    body = preview(admin_client, year, workbook_bytes({"Phân công": rows})).json()
+    counts = admin_client.post(f"/api/imports/{body['batch_id']}/commit").json()["counts"]
+    assert counts["Phân công"]["deleted"] == 1
+
+    khtn = db.scalars(
+        select(TeachingAssignment)
+        .join(SchoolClass, SchoolClass.id == TeachingAssignment.class_id)
+        .join(Subject, Subject.id == TeachingAssignment.subject_id)
+        .where(SchoolClass.code == "6A", Subject.code == "KHTN")
+    ).all()
+    assert [(a.periods_per_week, a.part_name) for a in khtn] == [(4, None)]
+    # Lớp, môn khác không có trong file thì giữ nguyên
+    assert count(db, TeachingAssignment) == 324

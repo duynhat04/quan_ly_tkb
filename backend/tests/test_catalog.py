@@ -209,3 +209,54 @@ def test_khung_tiet_danh_muc_doc_duoc_voi_moi_nguoi(client: TestClient, db: Sess
     sign_in(client, db, make_user(db, "lannt"))
     for path in ("periods", "teachers", "subjects", "rooms", "classes", "assignments"):
         assert client.get(f"/api/school-years/{year.id}/{path}").status_code == 200
+
+
+def test_mot_mon_mot_lop_nhieu_gv_day_chung(client: TestClient, db: Session) -> None:
+    """KHTN: GV A dạy phân môn Vật lí – Hóa học, GV B dạy Sinh học; tổng đủ kế hoạch."""
+    year = make_school_year(db)
+    sign_in(client, db, make_user(db, "quantri", [("admin", None)]))
+    gv_a = make_teacher(db, year, "GV27", "Hoàng Văn Long")
+    gv_b = make_teacher(db, year, "GV28", "Ngô Thị Thu")
+    class_6a = make_class(db, year, "6A", 6)
+    khtn = make_subject(db, year, "KHTN", "Khoa học tự nhiên", "secondary")
+    url = f"/api/school-years/{year.id}"
+    client.post(
+        f"{url}/curriculum-plans", json={"grade": 6, "subject_id": khtn.id, "periods_per_week": 4}
+    )
+
+    def assign(teacher_id: int, periods: int, part: str):
+        return client.post(
+            f"{url}/assignments",
+            json={
+                "teacher_id": teacher_id,
+                "class_id": class_6a.id,
+                "subject_id": khtn.id,
+                "periods_per_week": periods,
+                "part_name": part,
+            },
+        )
+
+    assert assign(gv_a.id, 3, "Vật lí – Hóa học").status_code == 201
+    second = assign(gv_b.id, 2, "Sinh học")
+    assert second.status_code == 201
+    assert second.json()["part_name"] == "Sinh học"
+    duplicate = assign(gv_a.id, 1, "Vật lí")
+    assert duplicate.status_code == 409
+    assert "đã được phân công môn này ở lớp này" in duplicate.json()["detail"]
+
+    # Tổng 5 tiết, kế hoạch 4: cảnh báo ghi rõ từng GV
+    issues = client.get(f"{url}/assignment-warnings").json()["classes"]
+    assert [i["message"] for i in issues] == [
+        "Môn Khoa học tự nhiên: phân công 5 tiết (GV27: 3, GV28: 2), kế hoạch 4 tiết/tuần"
+    ]
+    client.put(
+        f"{url}/assignments/{second.json()['id']}",
+        json={
+            "teacher_id": gv_b.id,
+            "class_id": class_6a.id,
+            "subject_id": khtn.id,
+            "periods_per_week": 1,
+            "part_name": "Sinh học",
+        },
+    )
+    assert client.get(f"{url}/assignment-warnings").json()["classes"] == []

@@ -4,6 +4,8 @@ import type { EntryView, PeriodView, TimetableView } from '../api/types.ts';
 import { cx } from '../lib/cx.ts';
 import { formatDate, todayText, todayWeekday } from '../lib/datetime.ts';
 import { DAYS, DAY_LABELS, DAY_SHORT, LEVEL_SHORT, SESSION_LABELS } from '../lib/labels.ts';
+import { CHANGE_STYLE, dayDateShort } from '../lib/week.ts';
+import { WeekNav } from './WeekNav.tsx';
 
 const SESSIONS = ['morning', 'afternoon'] as const;
 
@@ -55,29 +57,61 @@ function useModel(view: TimetableView) {
   }, [view]);
 }
 
-function initialDay(): number {
-  const today = todayWeekday();
+/** Thứ đang là hôm nay trong tuần đang xem (0 nếu tuần đang xem không phải tuần này). */
+function todayIn(view: TimetableView): number {
+  if (view.week && !view.week.is_current) return 0;
+  return todayWeekday();
+}
+
+function initialDay(view: TimetableView): number {
+  const today = todayIn(view);
   return today >= 1 && today <= 6 ? today : 1;
+}
+
+function dayHeader(view: TimetableView, day: number): string {
+  return view.week
+    ? `${DAY_LABELS[day]} (${dayDateShort(view.week.week_start, day)})`
+    : DAY_LABELS[day];
 }
 
 export function TimetableDisplay({
   view,
   printHeader,
   printable = true,
+  onWeekChange,
 }: {
   view: TimetableView;
   /** Dòng tiêu đề trên bản in (tên trường…) */
   printHeader?: ReactNode;
   /** false khi trang đang in thứ khác (ví dụ phiếu QR) */
   printable?: boolean;
+  /** Có thì hiện thanh chọn tuần (xem TKB tuần trước / tuần sau) */
+  onWeekChange?: (week: string) => void;
 }) {
   const model = useModel(view);
   const [mode, setMode] = useState<'day' | 'week'>(() =>
     window.matchMedia('(min-width: 768px)').matches ? 'week' : 'day',
   );
 
+  const week = view.week;
+  const changed = view.entries.filter((e) => e.change).length;
   return (
     <div>
+      {week && onWeekChange && (
+        <WeekNav
+          className="mb-3 print:hidden"
+          label={week.label}
+          prev={week.prev_week}
+          next={week.next_week}
+          isCurrent={week.is_current}
+          onChange={onWeekChange}
+        />
+      )}
+      {changed > 0 && (
+        <p className="mb-3 rounded-xl border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-900 print:hidden">
+          Tuần này có {changed} tiết thay đổi so với TKB gốc (có nhãn màu trên từng tiết).
+        </p>
+      )}
       <div className="mb-3 flex items-center justify-between gap-2 print:hidden">
         <div className="inline-flex rounded-xl bg-slate-200 p-1" role="tablist">
           {(
@@ -137,6 +171,12 @@ export function TimetableDisplay({
             {view.subtitle && <p className="text-xs">{view.subtitle}</p>}
           </div>
           <p className="text-right text-xs">
+            {week && (
+              <>
+                <strong>Tuần {week.label}</strong>
+                <br />
+              </>
+            )}
             Năm học {view.school_year_name}
             <br />
             In ngày {todayText()}
@@ -149,6 +189,13 @@ export function TimetableDisplay({
 }
 
 function EffectiveNote({ view }: { view: TimetableView }) {
+  if (view.week && view.week.sources.length > 0) {
+    return (
+      <p className="mt-3 text-xs text-slate-500 print:mt-1 print:text-[9px]">
+        {view.week.sources.map((s) => s.label).join(' · ')}
+      </p>
+    );
+  }
   if (view.timetables.length === 0) return null;
   return (
     <p className="mt-3 text-xs text-slate-500 print:mt-1 print:text-[9px]">
@@ -167,10 +214,10 @@ type Model = ReturnType<typeof useModel>;
 // ---------- Xem theo ngày (điện thoại) ----------
 
 function DayView({ view, model }: { view: TimetableView; model: Model }) {
-  const [day, setDay] = useState(initialDay);
+  const [day, setDay] = useState(() => initialDay(view));
   const [direction, setDirection] = useState<'left' | 'right' | null>(null);
   const touch = useRef<{ x: number; y: number } | null>(null);
-  const today = todayWeekday();
+  const today = todayIn(view);
 
   const go = (next: number) => {
     if (next < 1 || next > 6 || next === day) return;
@@ -264,7 +311,7 @@ function DayView({ view, model }: { view: TimetableView; model: Model }) {
           )}
         >
           <h2 className="mb-2 text-lg font-semibold">
-            {DAY_LABELS[day]}
+            {dayHeader(view, day)}
             {day === today && (
               <span className="ml-2 text-sm font-normal text-blue-700">(hôm nay)</span>
             )}
@@ -326,9 +373,16 @@ function EntryLines({ entry, kind }: { entry: EntryView; kind: TimetableView['ki
   if (kind === 'room' && entry.class_code) details.push(`Lớp ${entry.class_code}`);
   if (kind !== 'teacher' && entry.teacher_name) details.push(entry.teacher_name);
   if (kind !== 'room' && entry.room_name) details.push(entry.room_name);
+  const off = entry.change === 'cancelled' || entry.change === 'away';
   return (
     <div>
-      <p className="text-base leading-snug font-semibold text-slate-900">
+      {entry.change && <ChangeTag entry={entry} />}
+      <p
+        className={cx(
+          'text-base leading-snug font-semibold text-slate-900',
+          off && 'text-slate-500 line-through',
+        )}
+      >
         {kind === 'teacher' && entry.class_code ? (
           <>
             <span className="mr-2 rounded-md bg-blue-100 px-1.5 py-0.5 text-sm text-blue-800">
@@ -341,7 +395,23 @@ function EntryLines({ entry, kind }: { entry: EntryView; kind: TimetableView['ki
         )}
       </p>
       {details.length > 0 && <p className="text-sm text-slate-600">{details.join(' · ')}</p>}
+      {entry.change_note && <p className="text-xs text-slate-600">{entry.change_note}</p>}
     </div>
+  );
+}
+
+function ChangeTag({ entry, small = false }: { entry: EntryView; small?: boolean }) {
+  return (
+    <span
+      className={cx(
+        'inline-block rounded px-1 font-semibold',
+        small ? 'text-[0.75em] leading-tight' : 'mb-0.5 text-xs',
+        CHANGE_STYLE[entry.change ?? ''] ?? 'bg-slate-100',
+      )}
+      title={entry.change_note ?? undefined}
+    >
+      {entry.change_label}
+    </span>
   );
 }
 
@@ -358,7 +428,7 @@ function WeekGrid({
 }) {
   const slots = model.slots.filter((slot) => model.busySessions.has(slot.session));
   const sessionCount = (session: string) => slots.filter((s) => s.session === session).length;
-  const today = todayWeekday();
+  const today = todayIn(view);
 
   return (
     <table
@@ -383,7 +453,7 @@ function WeekGrid({
                 !print && d === today && 'bg-blue-50 text-blue-800',
               )}
             >
-              {DAY_LABELS[d]}
+              {dayHeader(view, d)}
             </th>
           ))}
         </tr>
@@ -457,9 +527,11 @@ function GridCell({
 }) {
   const second =
     kind === 'class' ? entry.teacher_name : kind === 'teacher' ? null : entry.teacher_name;
+  const off = entry.change === 'cancelled' || entry.change === 'away';
   return (
     <div className="py-0.5">
-      <p className="font-semibold">
+      {entry.change && <ChangeTag entry={entry} small />}
+      <p className={cx('font-semibold', off && 'text-slate-500 line-through')}>
         {kind !== 'class' && entry.class_code && <span>{entry.class_code} – </span>}
         {entry.subject_short || entry.subject_name}
         {level && (
@@ -471,6 +543,9 @@ function GridCell({
       {second && <p className="text-[0.85em] text-slate-600">{second}</p>}
       {entry.room_code && kind !== 'room' && (
         <p className="text-[0.8em] text-slate-500">{entry.room_code}</p>
+      )}
+      {entry.change_note && entry.change !== 'cancelled' && (
+        <p className="text-[0.75em] text-slate-500">{entry.change_note}</p>
       )}
     </div>
   );

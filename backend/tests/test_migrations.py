@@ -30,6 +30,13 @@ EXPECTED_TABLES = {
     "base_timetables",
     "base_timetable_entries",
     "import_batches",
+    "school_events",
+    "teacher_availability",
+    "constraint_types",
+    "constraint_sets",
+    "constraints",
+    "solver_runs",
+    "solver_run_variants",
 }
 EXPECTED_ROLES = {
     "admin",

@@ -184,6 +184,8 @@ class AssignmentIn(BaseModel):
     class_id: int
     subject_id: int
     periods_per_week: int = Field(ge=1, le=20)
+    # Phân môn khi nhiều GV cùng dạy một môn (vd "Vật lí", "Lịch sử")
+    part_name: str | None = Field(default=None, max_length=50)
 
 
 class AssignmentOut(Orm):
@@ -192,6 +194,7 @@ class AssignmentOut(Orm):
     class_id: int
     subject_id: int
     periods_per_week: int
+    part_name: str | None
 
 
 # ---------- Khuôn chung ----------
@@ -553,7 +556,11 @@ SPECS = [
         model=TeachingAssignment,
         schema_in=AssignmentIn,
         schema_out=AssignmentOut,
-        order_by=lambda: [TeachingAssignment.class_id, TeachingAssignment.subject_id],
+        order_by=lambda: [
+            TeachingAssignment.class_id,
+            TeachingAssignment.subject_id,
+            TeachingAssignment.teacher_id,
+        ],
         level_of=_class_level,
         refs={
             "teacher_id": (Teacher, "giáo viên"),
@@ -561,7 +568,7 @@ SPECS = [
             "subject_id": (Subject, "môn học"),
         },
         prepare=_prepare_assignment,
-        duplicate="Môn này của lớp đã được phân công cho một giáo viên.",
+        duplicate="Giáo viên này đã được phân công môn này ở lớp này.",
     ),
 ]
 

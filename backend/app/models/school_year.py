@@ -12,6 +12,11 @@ class SchoolYear(TimestampMixin, Base):
     __tablename__ = "school_years"
     __table_args__ = (
         CheckConstraint("end_date > start_date", name="date_range"),
+        CheckConstraint(
+            "semester2_start IS NULL OR "
+            "(semester2_start > start_date AND semester2_start <= end_date)",
+            name="semester2_start",
+        ),
         # Chỉ một năm học được đánh dấu "hiện hành"
         Index(
             "uq_school_years_current",
@@ -26,4 +31,6 @@ class SchoolYear(TimestampMixin, Base):
     name: Mapped[str] = mapped_column(String(100))  # vd "Năm học 2026–2027"
     start_date: Mapped[date]
     end_date: Mapped[date]
+    # Ngày bắt đầu học kỳ II; học kỳ I từ start_date đến ngày trước đó
+    semester2_start: Mapped[date | None]
     is_current: Mapped[bool] = mapped_column(default=False, server_default=false())

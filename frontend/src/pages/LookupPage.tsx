@@ -12,6 +12,7 @@ import { Alert, Card, PageHeader, Spinner, inputClass } from '../components/ui.t
 import { cx } from '../lib/cx.ts';
 import { usePrintPageSize } from '../lib/print.ts';
 import { usePrintSwitch } from '../lib/printSwitch.ts';
+import { useWeekParam } from '../lib/week.ts';
 
 type Kind = 'lop' | 'gv' | 'phong';
 
@@ -29,6 +30,7 @@ export default function LookupPage() {
     KINDS.some((k) => k.value === params.get('loai')) ? params.get('loai') : 'lop'
   ) as Kind;
   const id = Number(params.get('id')) || null;
+  const [week, setWeek] = useWeekParam();
 
   const classes = useCatalog<SchoolClass>(yearId, 'classes', kind === 'lop');
   const teachers = useCatalog<Teacher>(yearId, 'teachers', kind === 'gv');
@@ -61,9 +63,11 @@ export default function LookupPage() {
 
   const apiKind = KINDS.find((k) => k.value === kind)!.api;
   const view = useQuery({
-    queryKey: ['timetable', apiKind, id],
-    queryFn: () => api.get<TimetableView>(`/api/timetable/${apiKind}/${id}`),
+    queryKey: ['timetable', apiKind, id, week],
+    queryFn: () =>
+      api.get<TimetableView>(`/api/timetable/${apiKind}/${id}`, week ? { week } : undefined),
     enabled: id !== null,
+    placeholderData: (previous, query) => (query?.queryKey[2] === id ? previous : undefined),
   });
 
   const { kind: printing, print } = usePrintSwitch<'timetable' | 'sheet'>('timetable');
@@ -109,9 +113,12 @@ export default function LookupPage() {
             className={inputClass}
             value={id ?? ''}
             disabled={listLoading}
-            onChange={(e) =>
-              setParams(e.target.value ? { loai: kind, id: e.target.value } : { loai: kind })
-            }
+            onChange={(e) => {
+              const next: Record<string, string> = { loai: kind };
+              if (e.target.value) next.id = e.target.value;
+              if (week) next.tuan = week;
+              setParams(next);
+            }}
             aria-label="Chọn đối tượng xem TKB"
           >
             <option value="">{listLoading ? 'Đang tải danh sách…' : '— Chọn —'}</option>
@@ -142,6 +149,7 @@ export default function LookupPage() {
             view={view.data}
             printHeader="Trường TH&THCS Điềm He"
             printable={printing === 'timetable'}
+            onWeekChange={setWeek}
           />
           {view.data.kind === 'class' && view.data.public_path && (
             <>

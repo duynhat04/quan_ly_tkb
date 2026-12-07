@@ -6,6 +6,7 @@ import type { TimetableView } from '../api/types.ts';
 import { TimetableDisplay } from '../components/TimetableDisplay.tsx';
 import { Alert, PageHeader, Spinner } from '../components/ui.tsx';
 import { usePrintPageSize } from '../lib/print.ts';
+import { useWeekParam } from '../lib/week.ts';
 
 export default function MyTimetablePage() {
   usePrintPageSize('A4 landscape');
@@ -13,9 +14,11 @@ export default function MyTimetablePage() {
   const justChanged = Boolean(
     (location.state as { passwordChanged?: boolean } | null)?.passwordChanged,
   );
+  const [week, setWeek] = useWeekParam();
   const { data, isPending, error } = useQuery({
-    queryKey: ['timetable', 'me'],
-    queryFn: () => api.get<TimetableView>('/api/timetable/me'),
+    queryKey: ['timetable', 'me', week],
+    queryFn: () => api.get<TimetableView>('/api/timetable/me', week ? { week } : undefined),
+    placeholderData: (previous) => previous,
   });
 
   return (
@@ -45,7 +48,11 @@ export default function MyTimetablePage() {
             title="TKB của tôi"
             subtitle={`${data.title}${data.subtitle ? ` · ${data.subtitle}` : ''} · Năm học ${data.school_year_name}`}
           />
-          <TimetableDisplay view={data} printHeader="Trường TH&THCS Điềm He" />
+          <TimetableDisplay
+            view={data}
+            printHeader="Trường TH&THCS Điềm He"
+            onWeekChange={setWeek}
+          />
         </>
       )}
     </div>

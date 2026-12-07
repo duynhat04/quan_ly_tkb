@@ -79,6 +79,26 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   expire: 'Hết hiệu lực',
   rotate_link: 'Đổi link',
   set_current: 'Đặt năm học hiện hành',
+  import_delete: 'Nhập Excel – xóa',
+  approve: 'Duyệt',
+  reject: 'Từ chối',
+  propose: 'Đề xuất',
+  enable: 'Bật',
+  disable: 'Tắt',
+  copy: 'Sao chép',
+  create_template: 'Tạo bộ mẫu',
+  cancel: 'Dừng',
+  lock: 'Khóa ô',
+  create_draft: 'Tạo bản nháp',
+  move: 'Đổi ô',
+  request_review: 'Mời góp ý',
+  submit: 'Trình duyệt',
+  return: 'Trả lại',
+  comment: 'Góp ý',
+  resolve_comment: 'Đánh dấu góp ý đã xử lý',
+  reopen_comment: 'Mở lại góp ý',
+  generate: 'Tạo TKB tuần',
+  undo: 'Hoàn tác',
 };
 
 export const ENTITY_LABELS: Record<string, string> = {
@@ -99,6 +119,14 @@ export const ENTITY_LABELS: Record<string, string> = {
   base_timetable: 'TKB gốc',
   base_timetables: 'TKB gốc',
   import_batch: 'Lần nhập Excel',
+  teacher_availability: 'Lịch bận GV',
+  school_event: 'Sự kiện của trường',
+  constraint_set: 'Bộ điều kiện',
+  constraint: 'Điều kiện xếp TKB',
+  solver_run: 'Lượt xếp TKB',
+  weekly_timetable: 'TKB tuần',
+  swap_request: 'Đề nghị đổi giờ',
+  export_profile: 'Cấu hình xuất vnEdu',
 };
 
 export function levelLabel(level: string | null | undefined): string {
@@ -111,3 +139,63 @@ export const PERIOD_MINUTES: Record<SchoolLevel, number> = {
   primary: 35,
   secondary: 45,
 };
+
+export const STRENGTH_LABELS: Record<string, string> = {
+  required: 'Bắt buộc',
+  high: 'Ưu tiên cao',
+  medium: 'Ưu tiên trung bình',
+  low: 'Ưu tiên thấp',
+};
+
+/** Trọng số mặc định của mức ưu tiên */
+export const DEFAULT_WEIGHTS: Record<string, number> = { high: 100, medium: 30, low: 10 };
+
+export const AVAILABILITY_SOURCE_LABELS: Record<string, string> = {
+  fixed_duty: 'Việc cố định (dạy hai cấp, kiêm nhiệm…)',
+  official_trip: 'Công tác, họp, tập huấn',
+  school_event: 'Sự kiện của trường',
+  preference: 'Nguyện vọng cá nhân',
+  priority_regime: 'Chế độ ưu tiên (mang thai, nuôi con nhỏ…)',
+};
+
+export const APPROVAL_LABELS: Record<string, string> = {
+  pending: 'Chờ duyệt',
+  approved: 'Đã duyệt',
+  rejected: 'Từ chối',
+};
+
+export const APPROVAL_TONE = { pending: 'amber', approved: 'green', rejected: 'red' } as const;
+
+export const VALIDITY_LABELS: Record<string, string> = {
+  year: 'Cả năm học',
+  semester1: 'Học kỳ I',
+  semester2: 'Học kỳ II',
+  range: 'Khoảng ngày',
+};
+
+export const SCOPE_KIND_LABELS: Record<string, string> = {
+  levels: 'Cấp',
+  grades: 'Khối',
+  class_ids: 'Lớp',
+  subject_ids: 'Môn',
+  teacher_ids: 'Giáo viên',
+  department_ids: 'Tổ chuyên môn',
+  room_ids: 'Phòng',
+};
+
+export const TIMETABLE_STATUS_TONE = {
+  draft: 'slate',
+  pending: 'amber',
+  published: 'green',
+  expired: 'slate',
+} as const;
+
+export const RUN_STATUS_TONE = {
+  queued: 'slate',
+  running: 'blue',
+  succeeded: 'green',
+  infeasible: 'red',
+  no_solution: 'amber',
+  stopped: 'slate',
+  failed: 'red',
+} as const;

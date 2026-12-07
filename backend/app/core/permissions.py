@@ -50,23 +50,64 @@ class Perm(StrEnum):
     CLASS_LINKS_VIEW = "class_links.view"
     CLASS_LINKS_MANAGE = "class_links.manage"
     AUDIT_VIEW = "audit.view"
+    # Duyệt lịch bận GV và xem lý do bận (lý do cá nhân chỉ PHT, HT xem)
+    AVAILABILITY_REVIEW = "availability.review"
+    EVENTS_MANAGE = "events.manage"  # sự kiện của trường
+    CONSTRAINTS_VIEW = "constraints.view"  # xem bộ điều kiện xếp TKB
+    CONSTRAINTS_WRITE = "constraints.write"  # tạo/sửa bộ điều kiện (PHT theo cấp)
+    CONSTRAINTS_LOCKED = "constraints.locked"  # sửa điều kiện theo quy định Bộ (HT, Quản trị)
+    CONSTRAINTS_PROPOSE = "constraints.propose"  # Tổ trưởng đề xuất điều kiện cho tổ
+    TIMETABLE_SOLVE = "timetable.solve"  # chạy bộ xếp, xem phương án, sửa bản nháp (PHT theo cấp)
+    TIMETABLE_REVIEW = "timetable.review"  # xem bản nháp được mời góp ý / chờ duyệt, góp ý
+    TIMETABLE_APPROVE = "timetable.approve"  # duyệt và ban hành TKB gốc, trả lại (HT)
+    WEEKLY_VIEW = "weekly.view"  # xem TKB tuần (cả bản nháp), in TKB toàn trường, xuất vnEdu
+    WEEKLY_MANAGE = "weekly.manage"  # tạo, sửa, chốt TKB tuần; duyệt đề nghị đổi giờ (PHT theo cấp)
+    SWAP_REQUEST = "swap.request"  # GV đề nghị đổi giờ cho một tuần
+    EXPORT_MANAGE = "export.manage"  # sửa cấu hình xuất Excel cho vnEdu
 
 
 # Quyền mọi tài khoản đăng nhập đều có
 BASE_PERMS = {Perm.TIMETABLE_VIEW, Perm.CATALOG_VIEW}
 
+# Lý do bận là thông tin cá nhân: Quản trị (nhân viên IT) không xem, không duyệt
+PRIVATE_PERMS = {Perm.AVAILABILITY_REVIEW}
+# Thẩm quyền của HT: Quản trị (nhân viên IT) không duyệt, không ban hành TKB
+PRINCIPAL_ONLY_PERMS = {Perm.TIMETABLE_APPROVE}
+
 ROLE_PERMS: dict[Role, set[Perm]] = {
-    Role.ADMIN: set(Perm),
-    Role.PRINCIPAL: {Perm.CONTACT_VIEW, Perm.AUDIT_VIEW, Perm.CLASS_LINKS_VIEW},
+    Role.ADMIN: set(Perm) - PRIVATE_PERMS - PRINCIPAL_ONLY_PERMS,
+    Role.PRINCIPAL: {
+        Perm.CONTACT_VIEW,
+        Perm.AUDIT_VIEW,
+        Perm.CLASS_LINKS_VIEW,
+        Perm.AVAILABILITY_REVIEW,
+        Perm.EVENTS_MANAGE,
+        Perm.CONSTRAINTS_VIEW,
+        Perm.CONSTRAINTS_WRITE,
+        Perm.CONSTRAINTS_LOCKED,
+        Perm.TIMETABLE_REVIEW,
+        Perm.TIMETABLE_APPROVE,
+        Perm.WEEKLY_VIEW,
+        Perm.EXPORT_MANAGE,
+    },
     Role.VICE_PRINCIPAL: {
         Perm.CONTACT_VIEW,
         Perm.CATALOG_WRITE,
         Perm.IMPORT_RUN,
         Perm.TIMETABLE_IMPORT,
         Perm.CLASS_LINKS_VIEW,
+        Perm.AVAILABILITY_REVIEW,
+        Perm.EVENTS_MANAGE,
+        Perm.CONSTRAINTS_VIEW,
+        Perm.CONSTRAINTS_WRITE,
+        Perm.TIMETABLE_SOLVE,
+        Perm.TIMETABLE_REVIEW,
+        Perm.WEEKLY_VIEW,
+        Perm.WEEKLY_MANAGE,
+        Perm.EXPORT_MANAGE,
     },
-    Role.DEPT_HEAD: set(),
-    Role.TEACHER: set(),
+    Role.DEPT_HEAD: {Perm.CONSTRAINTS_VIEW, Perm.CONSTRAINTS_PROPOSE, Perm.TIMETABLE_REVIEW},
+    Role.TEACHER: {Perm.SWAP_REQUEST},
     Role.HOMEROOM_TEACHER: set(),
 }
 
@@ -111,3 +152,17 @@ class Principal:
         if level is None:
             return True
         return level in self.writable_levels
+
+    @property
+    def managed_levels(self) -> frozenset[str]:
+        """Các cấp được quản lý lịch bận, bộ điều kiện: HT, Quản trị cả hai cấp; PHT cấp mình."""
+        if self.roles & {Role.ADMIN, Role.PRINCIPAL}:
+            return ALL_LEVELS
+        if Role.VICE_PRINCIPAL in self.roles:
+            return frozenset(self.vice_principal_levels or ALL_LEVELS)
+        return frozenset()
+
+    @property
+    def sees_private_reasons(self) -> bool:
+        """Lý do bận cá nhân chỉ PHT, HT xem được (CLAUDE.md); người khác thấy "bận"."""
+        return bool(self.roles & {Role.PRINCIPAL, Role.VICE_PRINCIPAL})

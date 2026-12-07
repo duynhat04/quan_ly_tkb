@@ -8,6 +8,7 @@ Quy tắc:
 """
 
 import re
+from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
@@ -143,8 +144,16 @@ ASSIGNMENTS = SheetSpec(
         Column("class_code", "Mã lớp", sp.to_code, True),
         Column("subject_code", "Mã môn", sp.to_code, True),
         Column("periods_per_week", "Số tiết/tuần", sp.to_int(1, 20), True),
+        Column(
+            "part_name",
+            "Phân môn",
+            sp.to_text(50),
+            hint="Khi nhiều GV cùng dạy một môn của lớp, vd Vật lí, Sinh học, Lịch sử, Địa lí",
+        ),
     ],
-    "Mỗi dòng: giáo viên dạy môn nào ở lớp nào. Một môn của một lớp chỉ một GV.",
+    "Mỗi dòng: giáo viên dạy môn nào ở lớp nào. Môn do nhiều GV cùng dạy (KHTN, Lịch sử và "
+    "Địa lí…) thì mỗi GV một dòng, tổng số tiết các dòng bằng kế hoạch tiết. Lớp và môn có trong "
+    "file được thay bằng đúng các dòng trong file.",
 )
 
 CATALOG_SHEETS = [PERIODS, DEPARTMENTS, TEACHERS, SUBJECTS, ROOMS, CLASSES, CURRICULUM, ASSIGNMENTS]
@@ -227,9 +236,14 @@ class CatalogValidator:
         self.db_curriculum = by(
             CurriculumPlan, lambda p: (p.grade, subjects_by_id[p.subject_id].code)
         )
+        teachers_by_id = {t.id: t for t in self.db_teachers.values()}
         self.db_assignments = by(
             TeachingAssignment,
-            lambda a: (classes_by_id[a.class_id].code, subjects_by_id[a.subject_id].code),
+            lambda a: (
+                classes_by_id[a.class_id].code,
+                subjects_by_id[a.subject_id].code,
+                teachers_by_id[a.teacher_id].code,
+            ),
         )
         # Dữ liệu có trong file (dòng đầu tiên của mỗi mã)
         self.file: dict[str, dict[Any, ParsedRow]] = {spec.name: {} for spec in CATALOG_SHEETS}
@@ -310,7 +324,7 @@ class CatalogValidator:
         "Phòng": lambda d: d["code"],
         "Lớp": lambda d: d["code"],
         "Kế hoạch tiết": lambda d: (d["grade"], d["subject_code"]),
-        "Phân công": lambda d: (d["class_code"], d["subject_code"]),
+        "Phân công": lambda d: (d["class_code"], d["subject_code"], d["teacher_code"]),
     }
     KEY_LABELS = {
         "Khung tiết": "tiết (cấp, buổi, số tiết)",
@@ -320,7 +334,7 @@ class CatalogValidator:
         "Phòng": "mã phòng",
         "Lớp": "mã lớp",
         "Kế hoạch tiết": "khối và môn",
-        "Phân công": "lớp và môn (một môn của lớp chỉ một GV)",
+        "Phân công": "lớp, môn và GV",
     }
 
     def _db_map(self, sheet: str) -> dict[Any, Any]:
@@ -404,6 +418,8 @@ class CatalogValidator:
                             f"GV {code} đã là GVCN lớp khác (dòng {homeroom_seen[code]}).",
                         )
                     homeroom_seen.setdefault(code, row.row)
+        if "Phân công" in results:
+            self._check_assignment_totals(results["Phân công"])
         return ValidationResult(results, general)
 
     def _check_period(self, row: ParsedRow, spec: SheetSpec) -> None:
@@ -487,21 +503,43 @@ class CatalogValidator:
                     "Mã GV",
                     f"GV {d['teacher_code']} chưa được đánh dấu dạy {level_label(level)}.",
                 )
-        plan_row = self.file["Kế hoạch tiết"].get((grade, d.get("subject_code")))
-        plan_periods = (
-            plan_row.data.get("periods_per_week")
-            if plan_row is not None
-            else getattr(
-                self.db_curriculum.get((grade, d.get("subject_code"))), "periods_per_week", None
-            )
-        )
-        if plan_periods is not None and d.get("periods_per_week") not in (None, plan_periods):
-            self._warn(
-                row,
-                spec,
-                "Số tiết/tuần",
-                f"Kế hoạch khối {grade} môn {d['subject_code']} là {plan_periods} tiết/tuần.",
-            )
+
+    def _plan_periods(self, grade: int, subject_code: str) -> int | None:
+        plan_row = self.file["Kế hoạch tiết"].get((grade, subject_code))
+        if plan_row is not None:
+            return plan_row.data.get("periods_per_week")
+        plan = self.db_curriculum.get((grade, subject_code))
+        return plan.periods_per_week if plan is not None else None
+
+    def _check_assignment_totals(self, result: "SheetResult") -> None:
+        """Tổng số tiết các GV cùng dạy một môn của lớp phải bằng kế hoạch tiết của khối."""
+        groups: dict[tuple[str, str], list[ParsedRow]] = defaultdict(list)
+        for row in result.rows:
+            d = row.data
+            if row.has_error or not d.get("class_code") or not d.get("subject_code"):
+                continue
+            groups[(d["class_code"], d["subject_code"])].append(row)
+        for (class_code, subject_code), rows in groups.items():
+            grade = self._grade_of_class(class_code)
+            if grade is None:
+                continue
+            planned = self._plan_periods(grade, subject_code)
+            total = sum(r.data.get("periods_per_week") or 0 for r in rows)
+            if planned is not None and total != planned:
+                who = ""
+                if len(rows) > 1:
+                    who = (
+                        " ("
+                        + ", ".join(f"dòng {r.row}: {r.data.get('periods_per_week')}" for r in rows)
+                        + ")"
+                    )
+                self._warn(
+                    rows[0],
+                    result.spec,
+                    "Số tiết/tuần",
+                    f"Lớp {class_code} môn {subject_code}: tổng {total} tiết{who}, "
+                    f"kế hoạch khối {grade} là {planned} tiết/tuần.",
+                )
 
 
 # ---------- Ghi vào CSDL ----------
@@ -678,9 +716,11 @@ class CatalogWriter:
                     "double_periods": d.get("double_periods") or 0,
                 },
             )
+        file_keys: set[tuple[str, str, str]] = set()
         for row in rows.get("Phân công", []):
             d = row.data
-            key = (d["class_code"], d["subject_code"])
+            key = (d["class_code"], d["subject_code"], d["teacher_code"])
+            file_keys.add(key)
             v.db_assignments[key] = self._save(
                 "Phân công",
                 "teaching_assignments",
@@ -691,6 +731,28 @@ class CatalogWriter:
                     "class_id": v.db_classes[d["class_code"]].id,
                     "subject_id": v.db_subjects[d["subject_code"]].id,
                     "periods_per_week": d["periods_per_week"],
+                    "part_name": d.get("part_name"),
                 },
             )
+        # Lớp và môn có trong file: GV không còn trong file thì bỏ phân công cũ
+        groups = {(c, s) for c, s, _ in file_keys}
+        for key, existing in list(v.db_assignments.items()):
+            if key[:2] in groups and key not in file_keys:
+                counts = self.counts.setdefault(
+                    "Phân công", {"created": 0, "updated": 0, "unchanged": 0}
+                )
+                counts["deleted"] = counts.get("deleted", 0) + 1
+                audit.record(
+                    self.db,
+                    actor_id=self.principal.user.id,
+                    action="import_delete",
+                    entity_type="teaching_assignments",
+                    entity_id=existing.id,
+                    before=audit.snapshot(existing),
+                    request=self.request,
+                    note="Lớp và môn này trong file do GV khác dạy",
+                )
+                self.db.delete(existing)
+                del v.db_assignments[key]
+        self.db.flush()
         return self.counts

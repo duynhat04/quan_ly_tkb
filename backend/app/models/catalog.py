@@ -216,12 +216,20 @@ class CurriculumPlan(TimestampMixin, Base):
 
 
 class TeachingAssignment(TimestampMixin, Base):
-    """Phân công chuyên môn: GV dạy môn gì ở lớp nào, bao nhiêu tiết/tuần."""
+    """Phân công chuyên môn: GV dạy môn gì ở lớp nào, bao nhiêu tiết/tuần.
+
+    Một môn của một lớp có thể do nhiều GV cùng dạy (KHTN, Lịch sử và Địa lí…): mỗi GV một dòng,
+    số tiết tách theo GV, tổng các dòng bằng kế hoạch tiết của khối.
+    """
 
     __tablename__ = "teaching_assignments"
     __table_args__ = (
-        # Một môn của một lớp chỉ do một GV dạy
-        UniqueConstraint("class_id", "subject_id", name="uq_teaching_assignments_class_subject"),
+        UniqueConstraint(
+            "class_id",
+            "subject_id",
+            "teacher_id",
+            name="uq_teaching_assignments_class_subject_teacher",
+        ),
         CheckConstraint("periods_per_week BETWEEN 1 AND 20", name="periods_per_week"),
     )
 
@@ -235,6 +243,8 @@ class TeachingAssignment(TimestampMixin, Base):
         ForeignKey("subjects.id", ondelete="RESTRICT"), index=True
     )
     periods_per_week: Mapped[int] = mapped_column(SmallInteger)
+    # Phân môn khi nhiều GV cùng dạy một môn, vd "Vật lí", "Lịch sử" (tùy chọn)
+    part_name: Mapped[str | None] = mapped_column(String(50))
 
     teacher: Mapped[Teacher] = relationship()
     school_class: Mapped[SchoolClass] = relationship()

@@ -8,7 +8,8 @@
     3. Bật PostgreSQL trong Docker, đợi sẵn sàng.
     4. Cài thư viện backend, chạy migration CSDL.
     5. Cài thư viện frontend.
-    6. Mở 2 cửa sổ: backend (cổng 8000) và frontend (cổng 5173), rồi mở trình duyệt.
+    6. Mở 3 cửa sổ: backend (cổng 8000), worker bộ xếp TKB và frontend (cổng 5173),
+       rồi mở trình duyệt.
 
     Dừng: .\scripts\stop.ps1
 
@@ -71,9 +72,11 @@ try {
     Pop-Location
 }
 
-Write-Step 'Mở cửa sổ backend và frontend'
+Write-Step 'Mở cửa sổ backend, worker bộ xếp TKB và frontend'
 $backend = Start-DevWindow "TKB - Backend :$backendPort" $BackendDir `
     "uv run uvicorn app.main:app --reload --host 127.0.0.1 --port $backendPort"
+# Worker chạy bộ xếp TKB ở tiến trình riêng (không có worker thì lượt xếp đứng ở "Đang chờ")
+$worker = Start-DevWindow 'TKB - Worker xep TKB' $BackendDir 'uv run python -m app.worker'
 $frontendCommand = if ($Lan) { 'pnpm dev --host' } else { 'pnpm dev' }
 $frontend = Start-DevWindow "TKB - Frontend :$frontendPort" $FrontendDir $frontendCommand
 
@@ -82,6 +85,7 @@ New-Item -ItemType Directory -Force -Path $DevStateDir | Out-Null
     startedAt = (Get-Date).ToString('o')
     processes = @(
         @{ name = 'backend'; pid = $backend.Id },
+        @{ name = 'worker'; pid = $worker.Id },
         @{ name = 'frontend'; pid = $frontend.Id }
     )
 } | ConvertTo-Json -Depth 3 | Set-Content -Path $PidFile -Encoding UTF8
@@ -118,6 +122,11 @@ if (-not (Test-PortInUse $frontendPort)) {
     Stop-WithError 'Frontend chưa chạy sau 60 giây. Xem thông báo lỗi trong cửa sổ "TKB - Frontend".'
 }
 Write-Ok 'Frontend chạy'
+if (Test-ProcessAlive $worker.Id) {
+    Write-Ok 'Worker bộ xếp TKB chạy'
+} else {
+    Write-Warn 'Worker bộ xếp TKB đã tắt. Xem lỗi trong cửa sổ "TKB - Worker xep TKB".'
+}
 
 $appUrl = "http://localhost:$frontendPort"
 Write-Host ''
@@ -125,6 +134,7 @@ Write-Host '================ ĐÃ SẴN SÀNG ================' -ForegroundColor
 Write-Host "  Trang web:      $appUrl"
 Write-Host "  API backend:    http://127.0.0.1:$backendPort/health"
 Write-Host "  Tài liệu API:   http://127.0.0.1:$backendPort/docs"
+Write-Host '  Bộ xếp TKB:     cửa sổ "TKB - Worker xep TKB" (đừng đóng khi đang xếp)'
 if ($Lan) {
     # Địa chỉ trong mạng nội bộ: điện thoại cùng Wi-Fi mở địa chỉ này; mã QR in ra cũng dùng địa chỉ này
     $lanIps = @(Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |

@@ -29,6 +29,7 @@ from app.models.catalog import (
 from app.models.enums import DAY_LABELS, DAY_SESSION_LABELS, RoomType, TimetableStatus
 from app.models.school_year import SchoolYear
 from app.models.timetable import BaseTimetable, BaseTimetableEntry, ImportBatch
+from app.models.workflow import TimetableStatusHistory
 from app.services import sheet_parser as sp
 from app.services.auth import utcnow
 from app.services.catalog import level_label, subject_fits_level
@@ -334,13 +335,16 @@ class TimetableValidator:
                 "Phòng", f"Môn {subject.name} cần phòng chuyên, nhưng dòng này không xếp phòng đó."
             )
         if teacher is not None:
-            assignment = self.db.scalar(
-                select(TeachingAssignment).where(
-                    TeachingAssignment.class_id == school_class.id,
-                    TeachingAssignment.subject_id == subject.id,
+            # Môn do nhiều GV cùng dạy: GV trong TKB chỉ cần là một trong số đó
+            assigned = set(
+                self.db.scalars(
+                    select(TeachingAssignment.teacher_id).where(
+                        TeachingAssignment.class_id == school_class.id,
+                        TeachingAssignment.subject_id == subject.id,
+                    )
                 )
             )
-            if assignment is not None and assignment.teacher_id != teacher.id:
+            if assigned and teacher.id not in assigned:
                 warn("Mã GV", "Không khớp phân công chuyên môn (môn này của lớp do GV khác dạy).")
 
     def _plan_warnings(self, rows: list[ParsedRow]) -> list[Issue]:
@@ -404,6 +408,17 @@ def commit_timetable_batch(
     for old in previous:
         old.status = TimetableStatus.EXPIRED
         old.expired_at = now
+        if old.group_id is not None:
+            db.add(
+                TimetableStatusHistory(
+                    group_id=old.group_id,
+                    action="expire",
+                    from_status=TimetableStatus.PUBLISHED.value,
+                    to_status=TimetableStatus.EXPIRED.value,
+                    actor_id=principal.user.id,
+                    reason=f"Thay bằng TKB {options.code}",
+                )
+            )
         audit.record(
             db,
             actor_id=principal.user.id,
@@ -429,6 +444,17 @@ def commit_timetable_batch(
     )
     db.add(timetable)
     db.flush()
+    timetable.group_id = timetable.id  # mỗi TKB gốc thuộc một nhóm (để xem, tạo bản nháp sửa)
+    db.add(
+        TimetableStatusHistory(
+            group_id=timetable.id,
+            action="import",
+            from_status=None,
+            to_status=TimetableStatus.PUBLISHED.value,
+            actor_id=principal.user.id,
+            reason="Nhập từ TKB đang dùng (file Excel)",
+        )
+    )
 
     sheet = result.sheets[TIMETABLE_SHEET.name]
     count = 0

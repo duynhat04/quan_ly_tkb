@@ -110,6 +110,16 @@ export const api = {
     await send(path, { method: 'DELETE' });
   },
 
+  /** Tải file (Excel) bằng GET; lỗi thì báo bằng thông báo của máy chủ. */
+  async downloadGet(
+    path: string,
+    params: RequestOptions['params'],
+    fallbackName: string,
+  ): Promise<void> {
+    const response = await send(path, { params });
+    saveBlob(await response.blob(), fileNameFrom(response) ?? fallbackName);
+  },
+
   /** Gửi POST rồi tải file (Excel) trả về. */
   async download(path: string, body: Json, fallbackName: string): Promise<void> {
     const response = await send(path, { method: 'POST', body });

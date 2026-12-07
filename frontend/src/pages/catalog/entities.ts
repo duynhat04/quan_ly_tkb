@@ -362,7 +362,7 @@ export const ENTITIES: EntityDef[] = [
     title: 'Phân công',
     singular: 'phân công',
     refs: ['teachers', 'classes', 'subjects'],
-    note: 'Mỗi lớp, mỗi môn một GV. Xem tổng tiết từng GV ở mục "Định mức".',
+    note: 'Môn do nhiều GV cùng dạy (KHTN, Lịch sử và Địa lí…): mỗi GV một dòng, ghi phân môn; tổng số tiết bằng kế hoạch. Xem tổng tiết từng GV ở mục "Định mức".',
     fields: [
       { key: 'class_id', label: 'Lớp', type: 'select', required: true, options: classOptions },
       { key: 'subject_id', label: 'Môn', type: 'select', required: true, options: subjectOptions },
@@ -380,6 +380,13 @@ export const ENTITIES: EntityDef[] = [
         required: true,
         min: 1,
         max: 20,
+      },
+      {
+        key: 'part_name',
+        label: 'Phân môn',
+        type: 'text',
+        nullable: true,
+        hint: 'Khi nhiều GV cùng dạy một môn, vd Vật lí – Hóa học, Sinh học',
       },
     ],
     sort: (a, b, refs) => {

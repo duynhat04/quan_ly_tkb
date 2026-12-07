@@ -20,6 +20,7 @@ __all__ = [
     "get_principal_allow_password_change",
     "get_school_year",
     "require",
+    "require_any",
 ]
 
 
@@ -65,6 +66,17 @@ def require(*perms: Perm) -> Callable[..., Principal]:
         for perm in perms:
             if not principal.has(perm):
                 raise forbidden()
+        return principal
+
+    return dependency
+
+
+def require_any(*perms: Perm) -> Callable[..., Principal]:
+    """Dependency: người đăng nhập phải có ít nhất một trong các quyền."""
+
+    def dependency(principal: Principal = Depends(get_principal)) -> Principal:
+        if not any(principal.has(perm) for perm in perms):
+            raise forbidden()
         return principal
 
     return dependency

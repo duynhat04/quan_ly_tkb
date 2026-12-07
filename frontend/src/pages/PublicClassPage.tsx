@@ -9,14 +9,21 @@ import { Alert, Button, Spinner } from '../components/ui.tsx';
 import { isIos, isStandalone, useInstallPrompt } from '../lib/installPrompt.ts';
 import { usePrintPageSize } from '../lib/print.ts';
 import { forgetClassSlug, rememberClassSlug } from '../lib/publicClass.ts';
+import { useWeekParam } from '../lib/week.ts';
 
 /** Trang công khai cho học sinh/phụ huynh: không cần đăng nhập, chỉ TKB đã ban hành. */
 export default function PublicClassPage() {
   usePrintPageSize('A4 landscape');
   const { slug = '' } = useParams();
+  const [week, setWeek] = useWeekParam();
   const { data, isPending, error } = useQuery({
-    queryKey: ['public-class', slug],
-    queryFn: () => api.get<TimetableView>(`/api/public/lop/${encodeURIComponent(slug)}`),
+    queryKey: ['public-class', slug, week],
+    queryFn: () =>
+      api.get<TimetableView>(
+        `/api/public/lop/${encodeURIComponent(slug)}`,
+        week ? { week } : undefined,
+      ),
+    placeholderData: (previous) => previous,
     retry: (count, err) =>
       !(err instanceof ApiError && err.status < 500 && err.status > 0) && count < 2,
   });
@@ -65,7 +72,11 @@ export default function PublicClassPage() {
         ) : (
           <>
             <InstallHint />
-            <TimetableDisplay view={data} printHeader="Trường TH&THCS Điềm He" />
+            <TimetableDisplay
+              view={data}
+              printHeader="Trường TH&THCS Điềm He"
+              onWeekChange={setWeek}
+            />
           </>
         )}
         <p className="mt-8 text-center text-xs text-slate-400 print:hidden">

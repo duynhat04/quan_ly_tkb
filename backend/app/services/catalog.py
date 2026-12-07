@@ -109,10 +109,14 @@ def assignment_warnings(
     ).all()
 
     load: dict[int, int] = defaultdict(int)
-    by_class: dict[int, dict[int, TeachingAssignment]] = defaultdict(dict)
+    # Một môn của lớp có thể do nhiều GV cùng dạy: gom các dòng phân công lại
+    by_class: dict[int, dict[int, list[TeachingAssignment]]] = defaultdict(
+        lambda: defaultdict(list)
+    )
     for item in assignments:
         load[item.teacher_id] += item.periods_per_week
-        by_class[item.class_id][item.subject_id] = item
+        by_class[item.class_id][item.subject_id].append(item)
+    teacher_codes = {t.id: t.code for t in teachers}
 
     loads: list[TeacherLoad] = []
     for teacher in teachers:
@@ -149,8 +153,9 @@ def assignment_warnings(
             subject = subjects[subject_id]
             if plan.periods_per_week == 0:
                 continue
-            item = assigned_subjects.get(subject_id)
-            if item is None:
+            items = assigned_subjects.get(subject_id, [])
+            total = sum(item.periods_per_week for item in items)
+            if not items:
                 issues.append(
                     ClassIssue(
                         school_class.id,
@@ -160,13 +165,23 @@ def assignment_warnings(
                         f"({plan.periods_per_week} tiết/tuần)",
                     )
                 )
-            elif item.periods_per_week != plan.periods_per_week:
+            elif total != plan.periods_per_week:
+                detail = ""
+                if len(items) > 1:
+                    detail = (
+                        " ("
+                        + ", ".join(
+                            f"{teacher_codes.get(i.teacher_id, '?')}: {i.periods_per_week}"
+                            for i in items
+                        )
+                        + ")"
+                    )
                 issues.append(
                     ClassIssue(
                         school_class.id,
                         school_class.code,
                         subject.code,
-                        f"Môn {subject.name}: phân công {item.periods_per_week} tiết, "
+                        f"Môn {subject.name}: phân công {total} tiết{detail}, "
                         f"kế hoạch {plan.periods_per_week} tiết/tuần",
                     )
                 )

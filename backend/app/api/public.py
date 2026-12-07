@@ -1,9 +1,12 @@
 """Trang công khai cho học sinh/phụ huynh (không đăng nhập): xem TKB lớp qua link có mã khó đoán.
 
-Chỉ trả TKB đã ban hành: môn, tên GV, phòng. Không có số điện thoại, không có lý do vắng.
+Chỉ trả TKB đã ban hành / TKB tuần đã chốt: môn, tên GV, phòng, nhãn thay đổi (đổi tiết, dạy
+thay, nghỉ…). Không có số điện thoại, không có lý do vắng.
 """
 
-from fastapi import APIRouter, Depends, Response
+from datetime import date
+
+from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
@@ -19,7 +22,10 @@ router = APIRouter(prefix="/public", tags=["Công khai"])
 
 @router.get("/lop/{slug}", response_model=TimetableView)
 def public_class_timetable(
-    slug: str, response: Response, db: Session = Depends(get_db)
+    slug: str,
+    response: Response,
+    week: date | None = Query(None),
+    db: Session = Depends(get_db),
 ) -> TimetableView:
     token = slug.rsplit("-", 1)[-1].lower()
     link = db.scalar(
@@ -40,7 +46,7 @@ def public_class_timetable(
     school_class = link.school_class
     year = db.get(SchoolYear, school_class.school_year_id)
     assert year is not None
-    view = class_view(db, year, school_class)
+    view = class_view(db, year, school_class, week)
     view.public_path = f"/lop/{public_slug(school_class, link.token)}"
     # Trình duyệt luôn hỏi lại máy chủ để thấy TKB mới nhất (PWA vẫn giữ bản cũ khi mất mạng)
     response.headers["Cache-Control"] = "no-cache"

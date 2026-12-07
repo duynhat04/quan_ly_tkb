@@ -1,5 +1,6 @@
-"""Bộ xếp TKB (Google OR-Tools CP-SAT).
+"""Bộ xếp TKB (Google OR-Tools CP-SAT) và các loại điều kiện.
 
-Tách biệt khỏi API: không import FastAPI hay phiên CSDL ở đây.
-Giai đoạn 0 chỉ giữ chỗ; bộ xếp được làm ở giai đoạn sau.
+Gói này tách biệt khỏi API và CSDL: chỉ nhận dữ liệu thuần Python và trả kết quả thuần Python.
+Không có điều kiện xếp nào được viết cứng ở đây: mọi điều kiện là một plugin trong
+app/solver/constraints và chỉ được dùng khi có trong bộ điều kiện người dùng chọn.
 """

@@ -36,6 +36,16 @@ class Settings(BaseSettings):
     # Bản xem trước khi nhập Excel được giữ bao lâu
     import_batch_minutes: int = 60
 
+    # --- Bộ xếp TKB (worker) ---
+    solver_time_limit: int = 180  # giây cho một lượt xếp (mặc định trên màn hình)
+    solver_max_time_limit: int = 1800  # giới hạn trên người dùng được chọn
+    solver_workers: int = 8  # số luồng CP-SAT dùng
+    solver_poll_seconds: float = 2.0  # worker hỏi việc mới mỗi chừng này giây
+    # TKB tuần: worker tự tạo TKB tuần sau vào thứ (0 = thứ Hai … 4 = thứ Sáu) và giờ này
+    weekly_auto_enabled: bool = True
+    weekly_auto_weekday: int = 4
+    weekly_auto_time: str = "08:00"
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]

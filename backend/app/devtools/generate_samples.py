@@ -5,6 +5,7 @@
 Gồm:
   - danh-muc-mau.xlsx: khung tiết, tổ CM, 40 GV (7 GV dạy cả hai cấp), môn, phòng,
     23 lớp (TH 15 lớp khối 1–5, THCS 8 lớp khối 6–9), kế hoạch tiết theo CT GDPT 2018, phân công.
+    KHTN và Lịch sử và Địa lí ở THCS do 2 GV cùng dạy một lớp (tách tiết theo phân môn).
   - danh-muc-loi-3-dong.xlsx: như trên nhưng cố ý sai đúng 3 dòng (để kiểm tra báo lỗi).
   - tkb-th-mau.xlsx, tkb-thcs-mau.xlsx: TKB đang dùng, không trùng GV/phòng/lớp.
 
@@ -65,7 +66,7 @@ SUBJECTS = [
     ("TA", "Tiếng Anh", "T.Anh", "", "", ""),
     ("TIN", "Tin học", "Tin", "", "Tin học", ""),
     ("CN", "Công nghệ", "C.nghệ", "", "", ""),
-    ("GDTC", "Giáo dục thể chất", "GDTC", "", "", ""),
+    ("GDTC", "Giáo dục thể chất", "GDTC", "", "Thể chất", ""),
     ("AN", "Âm nhạc", "Â.nhạc", "", "", ""),
     ("MT", "Mĩ thuật", "M.thuật", "", "", ""),
     ("NV", "Ngữ văn", "N.văn", THCS, "", ""),
@@ -103,6 +104,8 @@ THCS_PLAN = {
 }
 for _grade in (6, 7, 8, 9):
     PLAN[_grade] = dict(THCS_PLAN)
+# Số tiết đôi/tuần (cột "Số tiết đôi" của kế hoạch tiết): Ngữ văn 8, 9 mỗi tuần 1 lần 2 tiết liền
+DOUBLE_PERIODS = {(8, "NV"): 1, (9, "NV"): 1}
 
 TH_CLASSES = [f"{g}{c}" for g in range(1, 6) for c in "ABC"]
 THCS_CLASSES = [f"{g}{c}" for g in range(6, 10) for c in "AB"]
@@ -164,12 +167,25 @@ class TeacherDef:
     phone: str = ""
 
 
+@dataclass(frozen=True)
+class Share:
+    """Phần dạy của một GV trong một môn của một lớp."""
+
+    teacher: str
+    periods: int
+    part: str | None = None
+
+
+# (lớp, môn) -> các GV cùng dạy; đa số môn chỉ một GV
+Assignments = dict[tuple[str, str], list[Share]]
+
+
 @dataclass
 class SampleData:
     sheets: dict[str, list[list[object]]]
     timetable: dict[str, list[list[object]]]  # TH / THCS -> dòng TKB
     homeroom: dict[str, str] = field(default_factory=dict)
-    assignments: dict[tuple[str, str], tuple[str, int]] = field(default_factory=dict)
+    assignments: Assignments = field(default_factory=dict)
 
 
 def build_teachers(rng: random.Random) -> list[TeacherDef]:
@@ -204,9 +220,9 @@ def build_teachers(rng: random.Random) -> list[TeacherDef]:
     return teachers
 
 
-def build_assignments() -> tuple[dict[tuple[str, str], str], dict[str, str]]:
-    """(lớp, môn) -> mã GV; và lớp -> GVCN."""
-    assign: dict[tuple[str, str], str] = {}
+def build_assignments() -> tuple[Assignments, dict[str, str]]:
+    """(lớp, môn) -> các GV cùng dạy; và lớp -> GVCN."""
+    assign: Assignments = {}
     homeroom: dict[str, str] = {}
 
     def give(teacher: str, classes: list[str], subjects: list[str]) -> None:
@@ -214,7 +230,13 @@ def build_assignments() -> tuple[dict[tuple[str, str], str], dict[str, str]]:
             grade = int(school_class[0])
             for subject in subjects:
                 if subject in PLAN[grade]:
-                    assign[(school_class, subject)] = teacher
+                    assign[(school_class, subject)] = [Share(teacher, PLAN[grade][subject])]
+
+    def split(classes: list[str], subject: str, shares: list[Share]) -> None:
+        """Môn do nhiều GV cùng dạy: tổng số tiết các phần bằng kế hoạch."""
+        for school_class in classes:
+            assert sum(s.periods for s in shares) == PLAN[int(school_class[0])][subject]
+            assign[(school_class, subject)] = list(shares)
 
     for i, school_class in enumerate(TH_CLASSES):
         teacher = f"GV{i + 1:02d}"
@@ -237,11 +259,28 @@ def build_assignments() -> tuple[dict[tuple[str, str], str], dict[str, str]]:
     give("GV37", TH_CLASSES, ["MT"])
 
     groups = [["6A", "6B", "7A"], ["7B", "8A", "8B"], ["9A", "9B"]]
-    for offset, subject in ((21, "NV"), (24, "TOAN"), (27, "KHTN")):
+    for offset, subject in ((21, "NV"), (24, "TOAN")):
         for i, classes in enumerate(groups):
             give(f"GV{offset + i}", classes, [subject])
-    give("GV30", ["6A", "6B", "7A", "7B"], ["LSDL"])
-    give("GV31", ["8A", "8B", "9A", "9B"], ["LSDL"])
+    # KHTN: GV chính dạy Vật lí – Hóa học (3 tiết), GV khác trong tổ dạy Sinh học (1 tiết)
+    for i, classes in enumerate(groups):
+        main, biology = f"GV{27 + i}", f"GV{27 + (i + 1) % 3}"
+        split(
+            classes,
+            "KHTN",
+            [Share(main, 3, "Vật lí – Hóa học"), Share(biology, 1, "Sinh học")],
+        )
+    # Lịch sử và Địa lí: phân môn Lịch sử 2 tiết, Địa lí 1 tiết, do 2 GV
+    split(
+        ["6A", "6B", "7A", "7B"],
+        "LSDL",
+        [Share("GV30", 2, "Lịch sử"), Share("GV31", 1, "Địa lí")],
+    )
+    split(
+        ["8A", "8B", "9A", "9B"],
+        "LSDL",
+        [Share("GV31", 2, "Lịch sử"), Share("GV30", 1, "Địa lí")],
+    )
     give("GV32", THCS_CLASSES, ["GDCD", "GDDP"])
     give("GV34", ["6A", "6B", "7A"], ["TA"])
     give("GV33", ["7B", "8A", "8B", "9A", "9B"], ["TA"])
@@ -290,7 +329,7 @@ def build_slots(level: str) -> list[Slot]:
 
 
 def schedule(
-    assign: dict[tuple[str, str], str], rng: random.Random, attempts: int = 200
+    assign: Assignments, rng: random.Random, attempts: int = 200
 ) -> dict[tuple[str, Slot], tuple[str, str]]:
     """Xếp mọi tiết: (lớp, ô) -> (môn, GV). Không trùng GV theo giờ thực tế, mỗi môn ≤ 2 tiết/ngày
     (trừ môn nhiều tiết như Tiếng Việt lớp 1)."""
@@ -303,7 +342,7 @@ def schedule(
 
 
 def _try_schedule(
-    assign: dict[tuple[str, str], str], slots: dict[str, list[Slot]], rng: random.Random
+    assign: Assignments, slots: dict[str, list[Slot]], rng: random.Random
 ) -> dict[tuple[str, Slot], tuple[str, str]] | None:
     placed: dict[tuple[str, Slot], tuple[str, str]] = {}
     class_used: dict[str, set[Slot]] = defaultdict(set)
@@ -326,28 +365,28 @@ def _try_schedule(
         per_day[(school_class, subject, slot.day)] += 1
 
     # Tiết cố định: Chào cờ đầu tuần, Sinh hoạt lớp cuối tuần
-    remaining: dict[tuple[str, str], int] = {}
-    for (school_class, subject), teacher in assign.items():
+    remaining: dict[tuple[str, str, str], int] = {}
+    for (school_class, subject), shares in assign.items():
         level = level_of(school_class)
-        count = PLAN[int(school_class[0])][subject]
         level_slots = slots[level]
-        if subject == "CC":
-            put(school_class, level_slots[0], subject, teacher)
-            count -= 1
-        elif subject == "SHL":
-            last_day = [s for s in level_slots if s.day == DAYS[level][-1]]
-            put(school_class, last_day[-1], subject, teacher)
-            count -= 1
-        if count:
-            remaining[(school_class, subject)] = count
+        for share in shares:
+            count = share.periods
+            if subject == "CC":
+                put(school_class, level_slots[0], subject, share.teacher)
+                count -= 1
+            elif subject == "SHL":
+                last_day = [s for s in level_slots if s.day == DAYS[level][-1]]
+                put(school_class, last_day[-1], subject, share.teacher)
+                count -= 1
+            if count:
+                remaining[(school_class, subject, share.teacher)] = count
 
     def cap(school_class: str, subject: str) -> int:
         total = PLAN[int(school_class[0])][subject]
         days = len(DAYS[level_of(school_class)])
         return max(2, -(-total // days))
 
-    def options(school_class: str, subject: str) -> list[Slot]:
-        teacher = assign[(school_class, subject)]
+    def options(school_class: str, subject: str, teacher: str) -> list[Slot]:
         limit = cap(school_class, subject)
         return [
             slot
@@ -369,10 +408,10 @@ def _try_schedule(
         assert best_key is not None and best_options is not None
         if not best_options:
             return None
-        school_class, subject = best_key
+        school_class, subject, teacher = best_key
         # Ưu tiên ngày môn này còn ít tiết, rồi chọn ngẫu nhiên
         best_options.sort(key=lambda s: (per_day[(school_class, subject, s.day)], rng.random()))
-        put(school_class, best_options[0], subject, assign[best_key])
+        put(school_class, best_options[0], subject, teacher)
         remaining[best_key] -= 1
         if remaining[best_key] == 0:
             del remaining[best_key]
@@ -425,13 +464,14 @@ def build_sample_data(seed: int = SEED) -> SampleData:
         for c in TH_CLASSES + THCS_CLASSES
     ]
     plan_rows = [
-        [grade, subject, count, 0]
+        [grade, subject, count, DOUBLE_PERIODS.get((grade, subject), 0)]
         for grade, items in PLAN.items()
         for subject, count in items.items()
     ]
     assignment_rows = [
-        [teacher, school_class, subject, PLAN[int(school_class[0])][subject]]
-        for (school_class, subject), teacher in sorted(assign.items())
+        [share.teacher, school_class, subject, share.periods, share.part]
+        for (school_class, subject), shares in sorted(assign.items())
+        for share in shares
     ]
 
     placed = schedule(assign, rng)
@@ -461,7 +501,7 @@ def build_sample_data(seed: int = SEED) -> SampleData:
         "Kế hoạch tiết": plan_rows,
         "Phân công": assignment_rows,
     }
-    return SampleData(sheets=sheets, timetable=timetable, homeroom=homeroom)
+    return SampleData(sheets=sheets, timetable=timetable, homeroom=homeroom, assignments=assign)
 
 
 def with_three_errors(sheets: dict[str, list[list[object]]]) -> dict[str, list[list[object]]]:

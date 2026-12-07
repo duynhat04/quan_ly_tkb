@@ -25,6 +25,7 @@ class SchoolYearOut(BaseModel):
     name: str
     start_date: date
     end_date: date
+    semester2_start: date | None
     is_current: bool
 
 
@@ -33,6 +34,7 @@ class SchoolYearCreate(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     start_date: date
     end_date: date
+    semester2_start: date | None = None  # ngày bắt đầu học kỳ II
     is_current: bool = False
 
 
@@ -41,11 +43,14 @@ class SchoolYearUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=100)
     start_date: date | None = None
     end_date: date | None = None
+    semester2_start: date | None = None  # gửi null để bỏ
 
 
-def _check_dates(start: date, end: date) -> None:
+def _check_dates(start: date, end: date, semester2: date | None = None) -> None:
     if end <= start:
         raise bad_request("Ngày kết thúc năm học phải sau ngày bắt đầu.")
+    if semester2 is not None and not start < semester2 <= end:
+        raise bad_request("Ngày bắt đầu học kỳ II phải nằm trong năm học (sau ngày khai giảng).")
 
 
 def _make_current(db: Session, year: SchoolYear) -> None:
@@ -72,12 +77,13 @@ def create_school_year(
     principal: Principal = Depends(require(Perm.SCHOOL_YEARS_MANAGE)),
     db: Session = Depends(get_db),
 ) -> SchoolYear:
-    _check_dates(body.start_date, body.end_date)
+    _check_dates(body.start_date, body.end_date, body.semester2_start)
     year = SchoolYear(
         code=body.code.strip(),
         name=body.name.strip(),
         start_date=body.start_date,
         end_date=body.end_date,
+        semester2_start=body.semester2_start,
         is_current=False,
     )
     db.add(year)
@@ -113,10 +119,19 @@ def update_school_year(
     if year is None:
         raise not_found("Không tìm thấy năm học.")
     before = audit.snapshot(year)
-    for key, value in body.model_dump(exclude_unset=True).items():
-        if value is not None:
-            setattr(year, key, value.strip() if isinstance(value, str) else value)
-    _check_dates(year.start_date, year.end_date)
+    changes = {
+        key: value.strip() if isinstance(value, str) else value
+        for key, value in body.model_dump(exclude_unset=True).items()
+        if value is not None or key == "semester2_start"  # gửi null để bỏ ngày HK II
+    }
+    # Kiểm tra trước khi gán để không để lại dữ liệu sai trong phiên làm việc
+    _check_dates(
+        changes.get("start_date", year.start_date),
+        changes.get("end_date", year.end_date),
+        changes.get("semester2_start", year.semester2_start),
+    )
+    for key, value in changes.items():
+        setattr(year, key, value)
     try:
         db.flush()
     except IntegrityError as exc:
